@@ -2,6 +2,7 @@ package com.wails.app;
 
 import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -265,8 +266,8 @@ public class MainActivity extends AppCompatActivity {
         // return a content URI in the result data; copy that into our cache.
         if ((file == null || !file.exists() || file.length() == 0)
                 && data != null && data.getData() != null) {
-            String copied = copyUriToCache(data.getData());
-            if (copied != null) file = new File(copied);
+            File copied = copyUriToCache(data.getData());
+            if (copied != null) file = copied;
         }
         final File f = file;
         if (f == null || !f.exists() || f.length() == 0) {
@@ -474,9 +475,9 @@ public class MainActivity extends AppCompatActivity {
         // Copy the documents off the main thread, then notify Go
         new Thread(() -> {
             for (Uri uri : uris) {
-                String path = copyUriToCache(uri);
-                if (path != null) {
-                    bridge.filePickerResult(callbackID, path);
+                File copied = copyUriToCache(uri);
+                if (copied != null) {
+                    bridge.filePickerResult(callbackID, copied.getAbsolutePath());
                 }
             }
             bridge.filePickerDone(callbackID);
@@ -484,16 +485,28 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Copy a content URI into the app cache and return its filesystem path.
+     * Copy an external content URI into the app cache and return the created File.
      */
     @Nullable
-    private String copyUriToCache(Uri uri) {
+    private File copyUriToCache(@Nullable Uri uri) {
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            return null;
+        }
+        String authority = uri.getAuthority();
+        if (authority == null || authority.equals(getPackageName() + ".fileprovider")) {
+            return null;
+        }
+
         String name = "document";
         try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                 if (idx >= 0 && cursor.getString(idx) != null) {
-                    name = new File(cursor.getString(idx)).getName();
+                    String raw = new File(cursor.getString(idx)).getName();
+                    String sanitized = raw.replaceAll("[^A-Za-z0-9._-]", "_");
+                    if (!sanitized.isEmpty() && !".".equals(sanitized) && !"..".equals(sanitized)) {
+                        name = sanitized;
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -505,18 +518,22 @@ public class MainActivity extends AppCompatActivity {
                 return null;
             }
             File out = new File(dir, name);
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream os = new FileOutputStream(out)) {
+            if (!out.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
+                return null;
+            }
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) {
                     return null;
                 }
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
+                try (OutputStream os = new FileOutputStream(out)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n);
+                    }
                 }
             }
-            return out.getAbsolutePath();
+            return out;
         } catch (Exception e) {
             Log.e(TAG, "Failed to copy picked document", e);
             return null;
