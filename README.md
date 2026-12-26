@@ -1,7 +1,7 @@
 # ID Copy Studio
 
 [![CI](https://github.com/Tinnci/idcopy-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Tinnci/idcopy-studio/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 
 本地优先的 Wails 3 + Go 证件复印 PDF 生成器。它把证件正反面图像按真实毫米尺寸排到 A4、Letter、Legal、照片纸或自定义纸张上，并输出不依赖浏览器打印缩放的 PDF。
 
